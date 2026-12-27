@@ -39,6 +39,33 @@ flowchart TD
 | [rest_api.py](rest_api.py) | `[api]` | Needs server — see below |
 | [confidence_and_graph.py](confidence_and_graph.py) | *(none)* | `python examples/confidence_and_graph.py` |
 | [benchmark_harness.py](benchmark_harness.py) | *(none)* | `python examples/benchmark_harness.py` |
+| [support_bot.py](support_bot.py) | *(none)* | `python examples/support_bot.py` |
+
+---
+
+## CI smoke tests
+
+Two examples are run by CI on every change, as subprocesses in offline
+lexical mode (embeddings disabled, no network, no API key), with assertions
+on the actual decisions they print — see `tests/test_examples_smoke.py`.
+A broken one fails CI before a user hits it.
+
+| Example | CI status | Why |
+|---------|-----------|-----|
+| [basic_usage.py](basic_usage.py) | ✅ Smoke-tested | Core only; pins REPLAY / RESTORE / VERIFY / NONE output |
+| [decision_loop.py](decision_loop.py) | ✅ Smoke-tested | Core only; pins NONE→REPLAY and VERIFY→REPLAY, stale answer never served |
+| [benchmark_harness.py](benchmark_harness.py) | Not CI-run | Core only, but not smoke-tested yet |
+| [confidence_and_graph.py](confidence_and_graph.py) | Not CI-run | Core only, but not smoke-tested yet |
+| [multi_agent.py](multi_agent.py) | Not CI-run | Core only, but not smoke-tested yet |
+| [support_bot.py](support_bot.py) | Not CI-run | Core only (LLM/tool calls are stubs), but not smoke-tested yet |
+| [langchain_integration.py](langchain_integration.py) | Not CI-run | Needs the `[langchain]` extra; the chain section also needs an LLM provider key |
+| [llamaindex_integration.py](llamaindex_integration.py) | Not CI-run | Needs the `[llamaindex]` extra; the agent section also needs an LLM provider key |
+| [redis_backend.py](redis_backend.py) | Not CI-run | Needs a running Redis server |
+| [postgres_backend.py](postgres_backend.py) | Not CI-run | Needs a running Postgres server |
+| [rest_api.py](rest_api.py) | Not CI-run | Needs the REST API server running (and its API key) |
+
+"Not CI-run" examples are illustrative only: they are not executed by CI, so
+treat them as documentation that may need the setup below, not as tested code.
 
 ---
 
@@ -134,8 +161,16 @@ user the old limit of 100 requests per minute.
 ---
 
 ### [basic_usage.py](basic_usage.py)
-The fundamentals: `remember()`, `resolve()`, all four actions (REPLAY / RESTORE / VERIFY / NONE), and `decision.explain()`.
-No extras needed.
+The fundamentals: `remember()`, `resolve()`, and all four actions (REPLAY / RESTORE / VERIFY / NONE).
+Embeddings are disabled, so it runs offline in lexical mode with no extras needed.
+CI smoke-tests the decision printed for each query.
+
+---
+
+### [support_bot.py](support_bot.py)
+Routes each query by its memory decision: REPLAY returns the stored answer,
+RESTORE and VERIFY pass context to a (stubbed) LLM/tool, and NONE calls the
+LLM directly. No extras needed; the LLM and verification calls are local stubs.
 
 ---
 
