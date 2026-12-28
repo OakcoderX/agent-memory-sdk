@@ -115,7 +115,8 @@ class DecisionEngine:
             query, top_k=top_k, scopes=scopes, where=where, as_of=as_of
         )
         decision = self._decide_from_results(
-            query, results, mode=mode, enable_verify=enable_verify, started=t0
+            query, results, mode=mode, enable_verify=enable_verify, started=t0,
+            store_empty=not results and self._store_is_empty(scopes, where, as_of),
         )
         if decision.action == MemoryAction.NONE and as_of is None:
             decision = self._apply_lifecycle(
@@ -147,7 +148,10 @@ class DecisionEngine:
         except Exception as exc:
             raise DecisionError(f"Retrieval failed during decide: {exc}") from exc
         decision = self._decide_from_results(
-            query, results, mode=mode, enable_verify=enable_verify, started=t0
+            query, results, mode=mode, enable_verify=enable_verify, started=t0,
+            store_empty=not results and await asyncio.to_thread(
+                self._store_is_empty, scopes, where, as_of
+            ),
         )
         if decision.action == MemoryAction.NONE and as_of is None:
             evidence = await asyncio.to_thread(
@@ -190,7 +194,8 @@ class DecisionEngine:
         )
         yield ResolveStreamEvent.candidates_event(bound)
         decision = self._decide_from_results(
-            query, results, mode=mode, enable_verify=enable_verify, started=t0
+            query, results, mode=mode, enable_verify=enable_verify, started=t0,
+            store_empty=not results and self._store_is_empty(scopes, where, as_of),
         )
         if decision.action == MemoryAction.NONE and as_of is None:
             decision = self._apply_lifecycle(
@@ -214,6 +219,19 @@ class DecisionEngine:
         except Exception as exc:
             raise DecisionError(f"Retrieval failed during decide: {exc}") from exc
 
+    def _store_is_empty(
+        self,
+        scopes: list[MemoryScope] | None,
+        where: Callable[[MemoryEntry], bool] | None,
+        as_of: datetime | None,
+    ) -> bool:
+        # Global existence is not information a filtered or historical read
+        # can safely disclose. Use the same generic miss for those reads,
+        # regardless of whether other memories exist.
+        if scopes or where is not None or as_of is not None:
+            return False
+        return self._retriever.is_store_empty()
+
     def _decide_from_results(
         self,
         query: str,
@@ -222,16 +240,22 @@ class DecisionEngine:
         mode: str,
         enable_verify: bool,
         started: float,
+        store_empty: bool,
     ) -> MemoryDecision:
         t0 = started
         if not results:
-            log.debug("decide  NONE  query=%r  reason='no memories'", query)
+            reason = (
+                "No memories stored yet."
+                if store_empty
+                else "No eligible memories matched the query."
+            )
+            log.debug("decide  NONE  query=%r  reason=%r", query, reason)
             return MemoryDecision(
                 action=MemoryAction.NONE,
                 query=query,
                 confidence=0.0,
-                reason="No memories stored yet.",
-                reasons=["no memories stored"],
+                reason=reason,
+                reasons=["no memories stored" if store_empty else "no matching memories"],
             )
 
         bound, entities = _entity_bound(query, results)
