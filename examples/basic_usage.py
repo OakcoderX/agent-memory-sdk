@@ -1,10 +1,16 @@
-"""Basic SDK usage example."""
+"""Basic SDK usage example.
+
+Embeddings are disabled so the example runs offline in lexical mode --
+no model download, network connection, or API key -- and produces the
+same decisions on every run. CI smoke-tests this script; see
+``tests/test_examples_smoke.py``.
+"""
 
 from agent_memory import Memory, MemoryAction, MemoryType
 
 
 def main() -> None:
-    memory = Memory(persist_dir=".agent_memory_demo")
+    memory = Memory(persist_dir=".agent_memory_demo", enable_embeddings=False)
 
     memory.remember(
         query="How do I reset my password?",
