@@ -225,6 +225,16 @@ class MemoryRetriever:
         """True only when the store can return genuinely different semantic hits."""
         return bool(getattr(self._store, "semantic_search_enabled", False))
 
+    def is_store_empty(self) -> bool:
+        """Confirm that the whole store is empty, for decision diagnostics."""
+        try:
+            return self._store.count == 0
+        except Exception:
+            # A diagnostic lookup must not turn a successful retrieval miss
+            # into a failed resolve. If uncertain, report only the miss.
+            log.warning("Could not check whether the memory store is empty", exc_info=True)
+            return False
+
     def invalidate_cache(self) -> None:
         """Clear the query result cache (call after any write operation)."""
         self._cache.invalidate()
