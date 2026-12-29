@@ -1,11 +1,13 @@
 """Tests for observability, TTL, benchmark, and eval."""
 
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from agent_memory import Memory, MemoryAction, MemoryState
+from agent_memory.cli import main
 from agent_memory.eval import EvalCase, EvalDataset, run_eval, seed_dataset
 from agent_memory.ttl import parse_ttl
 
@@ -81,3 +83,52 @@ def test_eval_loads_json_file() -> None:
     dataset = EvalDataset.load(path)
     assert dataset.name == "customer_support"
     assert len(dataset.cases) >= 3
+
+
+@pytest.mark.parametrize(
+    ("expected_action", "exit_code", "precision"),
+    [("none", 0, "100.0%"), ("replay", 1, "50.0%")],
+)
+def test_eval_exit_code_follows_case_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    expected_action: str,
+    exit_code: int,
+    precision: str,
+) -> None:
+    """CI runs `agent-memory eval`, so one failed case must fail the command."""
+    refund_policy = "What is the customer refund policy?"
+    datasets = tmp_path / "datasets"
+    datasets.mkdir()
+    (datasets / "refunds.json").write_text(
+        json.dumps(
+            {
+                "name": "refunds",
+                "memories": [
+                    {"query": refund_policy, "response": "Full refund within 30 days."}
+                ],
+                "cases": [
+                    {"query": refund_policy, "expected_action": "replay"},
+                    {
+                        "query": "How do I rotate the staging database password?",
+                        "expected_action": expected_action,
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        ["agent-memory", "--data-dir", str(tmp_path / "mem"), "eval", "--datasets", str(datasets)],
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code == exit_code
+    report = capsys.readouterr().out
+    assert f"Overall precision: {precision}" in report
+    failing_case = "- How do I rotate the staging database password? (expected replay, got none)"
+    assert (failing_case in report) is (exit_code == 1)

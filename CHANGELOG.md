@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`agent-memory eval` exits 1 when a case fails and names it (#100).** It
+  printed only a failure count and always exited 0, so the CI eval job
+  stayed green when precision dropped below 100%. The report now lists each
+  failing query with its expected and actual action. Behaviour change:
+  scripts that run `eval` now see a non-zero exit code when any case fails.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

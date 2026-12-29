@@ -136,7 +136,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
     results = run_eval_suite(memory, paths)
     print(format_eval_report(results))
-    return 0
+    return 1 if any(result.failures for result in results) else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
