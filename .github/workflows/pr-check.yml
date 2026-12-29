@@ -1,16 +1,27 @@
 # PR format check — friendly, actionable errors for contributors.
-# Security: pull_request_target is used ONLY to comment on fork PRs.
+# FALLBACK variant (2026-12-29): pull_request instead of
+# pull_request_target, for when the Actions Policies settings page
+# is unavailable (404) so the Dec 2026 default block cannot be lifted.
+# Trade-offs vs pull_request_target:
+#  - Fork PRs: GITHUB_TOKEN is forced read-only, so the bot CANNOT
+#    post/update its guidance comment. Errors go to the job summary
+#    and log instead; the check still fails/passes correctly.
+#  - Same-repo PRs: comment works as before.
+#  - The workflow file runs from the PR merge commit, so a PR could
+#    edit this file to weaken its own check. Do NOT make this a
+#    required branch-protection check in this form; treat as advisory
+#    until the pull_request_target + policy route works.
 # This workflow never checks out or executes PR code; it reads PR
 # metadata (title/body/changed file names) through the API only.
 name: PR Check
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
-  contents: read
   pull-requests: write
+  issues: write
 
 jobs:
   pr-check:
@@ -249,6 +260,26 @@ jobs:
               files: files.map((f) => f.filename),
             });
             const comment = formatComment(result);
+
+            // Fork PRs get a read-only GITHUB_TOKEN under pull_request,
+            // whatever permissions: says — commenting would 403. Put the
+            // guidance in the job summary/log instead; check still fails.
+            const headRepo = pr.head && pr.head.repo && pr.head.repo.full_name;
+            const isFork = headRepo && headRepo !== `${context.repo.owner}/${context.repo.repo}`;
+            if (isFork) {
+              await core.summary.addRaw(comment).write();
+              core.notice(
+                "Fork PR: bot comment skipped (read-only token). " +
+                "Format guidance is in this job's summary.",
+              );
+              if (result.errors.length > 0) {
+                core.setFailed(
+                  `PR format check: ${result.errors.length} must-fix item(s). ` +
+                  `See the job summary — each item has a copy-paste example and where to fix it.`,
+                );
+              }
+              return;
+            }
 
             // Update our previous comment instead of spamming new ones.
             const comments = await github.paginate(
