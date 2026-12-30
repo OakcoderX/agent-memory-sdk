@@ -129,6 +129,11 @@ def format_eval_report(results: list[EvalResult]) -> str:
         lines.append(f"  Precision: {result.precision:.1%}")
         if result.failures:
             lines.append(f"  Failures:  {len(result.failures)}")
+            for failure in result.failures:
+                lines.append(
+                    f"    - {failure['query']} "
+                    f"(expected {failure['expected']}, got {failure['actual']})"
+                )
         lines.append("")
     overall_total = sum(r.total for r in results)
     overall_correct = sum(r.correct for r in results)

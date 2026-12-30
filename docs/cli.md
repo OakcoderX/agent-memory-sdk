@@ -67,6 +67,9 @@ agent-memory eval                                # run all bundled datasets
 agent-memory eval --datasets ./my_datasets/     # custom dataset directory
 ```
 
+Exits 0 when every case passes and 1 when any case fails, so it can gate CI.
+Each failing case is listed with its expected and actual action.
+
 Sample output:
 
 ```
